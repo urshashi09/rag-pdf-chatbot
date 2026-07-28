@@ -50,3 +50,5 @@ htmlcov/
 
 # Ruff
 .ruff_cache/
+
+*.pdf
