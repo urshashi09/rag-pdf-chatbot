@@ -19,3 +19,10 @@ text_splitter= RecursiveCharacterTextSplitter(
     )
 
 docs= text_splitter.split_documents(docs)
+
+embeddings= GoogleGenerativeAIEmbeddings(model="gemini-embedding-2-preview")
+vector_db = Chroma.from_documents(
+    documents=docs,
+    embedding=embeddings,
+    persist_directory="./chroma_db"
+)
