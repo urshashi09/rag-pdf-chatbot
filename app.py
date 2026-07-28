@@ -1,3 +1,5 @@
+import tempfile
+
 from dotenv import load_dotenv
 load_dotenv()  
 
@@ -11,7 +13,7 @@ import os
 
 
 llm = ChatGoogleGenerativeAI(
-    model="gemini-3-flash-preview",
+    model="gemini-3.1-flash-lite",
     temperature=0,
 )
 
@@ -63,22 +65,30 @@ if "document_uploaded" not in st.session_state:
 if not st.session_state.document_uploaded:
     file= st.file_uploader(label="Upload your PDF file", type="pdf")
     if file:
-        with open("uploaded_file.pdf", "wb") as f:
-            f.write(file.getvalue())
-        with st.spinner ("Processing the document..."):
+        with tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=".pdf"
+        ) as temp_file:
+
+            temp_file.write(file.getvalue())
+            temp_path = temp_file.name
+
+        with st.spinner("Processing the document..."):
 
             try:
 
-                document_process("uploaded_file.pdf")
+                document_process(temp_path)
 
             except Exception as e:
+
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
 
                 st.error(f"Unable to process PDF.\n{e}")
                 st.stop()
 
-        if os.path.exists("uploaded_file.pdf"):
-            os.remove("uploaded_file.pdf")
-
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
         st.markdown ("Document processed successfully!")
 
         sleep(2)
@@ -176,10 +186,15 @@ if st.session_state.document_uploaded and st.session_state.vector_db:
 
         else:
 
-            documents = st.session_state.vector_db.similarity_search(
-                query,
-                k=4
+            retriever = st.session_state.vector_db.as_retriever(
+                search_type="mmr",
+                search_kwargs={
+                    "k": 4,
+                    "fetch_k": 10
+                }
             )
+
+            documents = retriever.invoke(query)
             if show_chunks:
 
                 with st.sidebar.expander("Retrieved Chunks"):
