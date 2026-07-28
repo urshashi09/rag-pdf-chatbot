@@ -10,3 +10,12 @@ import streamlit as st
 
 loader= PyPDFLoader("./report.pdf")
 docs= loader.load()
+
+
+
+text_splitter= RecursiveCharacterTextSplitter(
+    chunk_size=1000, 
+    chunk_overlap=200
+    )
+
+docs= text_splitter.split_documents(docs)
