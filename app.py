@@ -1,5 +1,4 @@
 from dotenv import load_dotenv
-from langchain_community.vectorstores import InMemoryVectorStore
 load_dotenv()  
 
 from langchain_community.document_loaders import PyPDFLoader
@@ -8,6 +7,7 @@ from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGener
 from langchain_chroma import Chroma
 import streamlit as st
 from time import sleep
+import os
 
 
 llm = ChatGoogleGenerativeAI(
@@ -18,9 +18,17 @@ llm = ChatGoogleGenerativeAI(
 if "vector_db" not in st.session_state:
     st.session_state.vector_db = None
 
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
 def document_process(path):
     loader= PyPDFLoader(path)
     docs= loader.load()
+    if not any(doc.page_content.strip() for doc in docs):
+        raise ValueError(
+            "The PDF contains no readable text. It may be a scanned document."
+        )
+    page_count = len(docs)
 
 
 
@@ -28,18 +36,22 @@ def document_process(path):
         chunk_size=1000, 
         chunk_overlap=200
         )
+    
 
     docs= text_splitter.split_documents(docs)
+    chunk_count = len(docs)
 
     embeddings= GoogleGenerativeAIEmbeddings(model="gemini-embedding-2-preview")
+    
     vector_db = Chroma.from_documents(
         documents=docs,
         embedding=embeddings,
-        persist_directory="./chroma_db"
     )
 
     st.session_state.vector_db = vector_db
     st.session_state.document_uploaded = True
+    st.session_state.page_count = page_count
+    st.session_state.chunk_count = chunk_count
 
 st.subheader("📃 RAG Document Q&A ChatBot 🤖")
 
@@ -55,7 +67,17 @@ if not st.session_state.document_uploaded:
             f.write(file.getvalue())
         with st.spinner ("Processing the document..."):
 
-            document_process("./uploaded_file.pdf")
+            try:
+
+                document_process("uploaded_file.pdf")
+
+            except Exception as e:
+
+                st.error(f"Unable to process PDF.\n{e}")
+                st.stop()
+
+        if os.path.exists("uploaded_file.pdf"):
+            os.remove("uploaded_file.pdf")
 
         st.markdown ("Document processed successfully!")
 
@@ -63,15 +85,44 @@ if not st.session_state.document_uploaded:
         st.rerun()
 
 
+if st.session_state.document_uploaded:
+
+    st.sidebar.subheader("📄 Document Info")
+
+    st.sidebar.write(
+        f"Pages: {st.session_state.page_count}"
+    )
+
+    st.sidebar.write(
+        f"Chunks: {st.session_state.chunk_count}"
+    )
+
+    st.sidebar.write(
+        "Embedding: Gemini Embedding"
+    )
+
+    st.sidebar.write(
+        "Vector Store: Chroma"
+    )
+    show_chunks = st.sidebar.checkbox(
+    "Show Retrieved Chunks"
+)
+
+
 if st.session_state.document_uploaded and st.session_state.vector_db:
 
+
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
     query = st.chat_input("Ask a question about the document")
 
     if query:
 
-        st.chat_message("user").markdown(query)
-
         
+        st.session_state.messages.append({"role": "user", "content": query})
+        with st.chat_message("user"):
+            st.markdown(query)
         greetings = {
             "hi", "hello", "hey", "hii", "heyy",
             "good morning", "good afternoon", "good evening"
@@ -88,27 +139,48 @@ if st.session_state.document_uploaded and st.session_state.vector_db:
         user_query = query.lower().strip()
 
         if user_query in greetings:
-            st.chat_message("assistant").markdown(
-                "Hello! 👋 I'm your PDF RAG chatbot. Ask me anything about the uploaded document."
+            answer = "Hello! 👋 I'm your PDF RAG chatbot. Ask me anything about the uploaded document."
+
+            st.session_state.messages.append(
+                {"role": "assistant", "content": answer}
             )
+
+            with st.chat_message("assistant"):
+                st.markdown(answer)
 
         elif user_query in thanks:
-            st.chat_message("assistant").markdown(
-                "You're welcome! 😊"
+            answer = "You're welcome! 😊"
+            st.session_state.messages.append(
+                {"role": "assistant", "content": answer}
             )
+            with st.chat_message("assistant"):
+                st.markdown(answer)
 
         elif user_query in bye:
-            st.chat_message("assistant").markdown(
-                "Goodbye! 👋 Have a great day!"
+            answer = "Goodbye! 👋 Have a great day!"
+            st.session_state.messages.append(
+                {"role": "assistant", "content": answer}
             )
+            with st.chat_message("assistant"):
+                st.markdown(answer)
 
-        
         else:
 
             documents = st.session_state.vector_db.similarity_search(
                 query,
-                k=2
+                k=4
             )
+            if show_chunks:
+
+                with st.sidebar.expander("Retrieved Chunks"):
+
+                    for i, doc in enumerate(documents, start=1):
+                        page = doc.metadata.get("page", 0) + 1
+                        st.write(f"### Chunk {i}")
+                        st.write(f"📄 Page: {page}")
+                        st.code(doc.page_content)
+
+                        st.divider()
 
             context = ""
 
@@ -119,10 +191,16 @@ if st.session_state.document_uploaded and st.session_state.vector_db:
 You are a helpful AI assistant that answers questions about an uploaded PDF.
 
 Instructions:
-- Use the provided context to answer the user's question.
-- If the answer is not present in the context, reply:
+- Answer using only the provided context.
+- If the context does not contain the answer, reply:
   "I couldn't find that information in the uploaded document."
-- Do not make up information.
+- Do not make up or assume information.
+- If the context partially answers the question, provide the available information and clearly mention what is missing.
+- Keep answers clear, concise, and well-structured.
+- If the question requires calculations, use values from the context and show the calculation before the final answer.
+- If the user asks for a list, summary, or comparison, format the response with Markdown bullets or tables when appropriate.
+- Preserve names, dates, and numbers exactly as they appear in the document.
+- If the question is unrelated to the uploaded document, politely explain that you can only answer questions based on the uploaded document.
 
 Context:
 {context}
@@ -133,9 +211,25 @@ Question:
 Answer:
 """
 
-            response = llm.invoke(prompt)
+            with st.spinner("Thinking..."):
+                try:
 
-            st.chat_message("assistant").markdown(
-                response.content[0]["text"]
+                    response = llm.invoke(prompt)
+
+                except Exception as e:
+
+                    st.error(f"Error: {e}")
+                    st.stop()
+
+            if isinstance(response.content, str):
+                answer = response.content
+            else:
+                answer = response.content[0]["text"]
+
+            st.session_state.messages.append(
+                {"role": "assistant", "content": answer}
             )
+
+            with st.chat_message("assistant"):
+                st.markdown(answer)
 
