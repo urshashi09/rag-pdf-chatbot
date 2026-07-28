@@ -26,3 +26,8 @@ vector_db = Chroma.from_documents(
     embedding=embeddings,
     persist_directory="./chroma_db"
 )
+
+query= "what is name of patient?"
+
+documents= vector_db.similarity_search(query, k=2)
+# print(len(documents), documents[0].page_content)
