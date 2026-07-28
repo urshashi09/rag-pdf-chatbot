@@ -58,7 +58,84 @@ if not st.session_state.document_uploaded:
             document_process("./uploaded_file.pdf")
 
         st.markdown ("Document processed successfully!")
+
         sleep(2)
         st.rerun()
 
+
+if st.session_state.document_uploaded and st.session_state.vector_db:
+
+    query = st.chat_input("Ask a question about the document")
+
+    if query:
+
+        st.chat_message("user").markdown(query)
+
+        
+        greetings = {
+            "hi", "hello", "hey", "hii", "heyy",
+            "good morning", "good afternoon", "good evening"
+        }
+
+        thanks = {
+            "thanks", "thank you", "thankyou"
+        }
+
+        bye = {
+            "bye", "goodbye", "see you"
+        }
+
+        user_query = query.lower().strip()
+
+        if user_query in greetings:
+            st.chat_message("assistant").markdown(
+                "Hello! 👋 I'm your PDF RAG chatbot. Ask me anything about the uploaded document."
+            )
+
+        elif user_query in thanks:
+            st.chat_message("assistant").markdown(
+                "You're welcome! 😊"
+            )
+
+        elif user_query in bye:
+            st.chat_message("assistant").markdown(
+                "Goodbye! 👋 Have a great day!"
+            )
+
+        
+        else:
+
+            documents = st.session_state.vector_db.similarity_search(
+                query,
+                k=2
+            )
+
+            context = ""
+
+            for doc in documents:
+                context += doc.page_content + "\n\n"
+
+            prompt = f"""
+You are a helpful AI assistant that answers questions about an uploaded PDF.
+
+Instructions:
+- Use the provided context to answer the user's question.
+- If the answer is not present in the context, reply:
+  "I couldn't find that information in the uploaded document."
+- Do not make up information.
+
+Context:
+{context}
+
+Question:
+{query}
+
+Answer:
+"""
+
+            response = llm.invoke(prompt)
+
+            st.chat_message("assistant").markdown(
+                response.content[0]["text"]
+            )
 
