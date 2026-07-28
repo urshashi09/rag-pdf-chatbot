@@ -104,6 +104,16 @@ if st.session_state.document_uploaded:
     st.sidebar.write(
         "Vector Store: Chroma"
     )
+
+    if st.sidebar.button("🗑️ Clear Chat"):
+        st.session_state.messages = []
+        st.rerun()
+
+    if st.sidebar.button("📄 Upload New Document"):
+        st.session_state.messages = []
+        st.session_state.vector_db = None
+        st.session_state.document_uploaded = False
+        st.rerun()
     show_chunks = st.sidebar.checkbox(
     "Show Retrieved Chunks"
 )
