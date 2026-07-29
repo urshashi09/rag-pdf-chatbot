@@ -3,7 +3,10 @@
 A Retrieval-Augmented Generation (RAG) chatbot that lets you upload a PDF and ask natural-language questions about its contents. Built with **LangChain**, **Google Gemini**, **ChromaDB**, and **Streamlit**.
 
 ---
+## Interface
+<img width="1902" height="822" alt="Image" src="https://github.com/user-attachments/assets/22e2c32c-5138-45bb-bbee-cf322f5124b7" />
 
+---
 ## Features
 
 - **PDF Upload & Parsing** — Upload any PDF directly through the browser; text is extracted using `PyPDFLoader`.
